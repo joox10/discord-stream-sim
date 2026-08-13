@@ -12,27 +12,27 @@ const { Readable } = require('stream');
 const fs = require('fs');
 const path = require('path');
 
-// ===== CONFIGURATION =====
+// ===== CONFIGURATION FROM ENVIRONMENT VARIABLES =====
 const CONFIG = {
     // حسابك
-    TOKEN: 'NTg4NjczNDg3MzYzNjM3MjUw.G0lXwh.xz4IqEd_Njo9TiBx-Mx-SaNJGRlrDbPtry1I1M',
-    GUILD_ID: '1329030226235097171',
-    VOICE_CHANNEL_ID: '1329030226713383003',
+    TOKEN: process.env.DISCORD_TOKEN,
+    GUILD_ID: process.env.GUILD_ID,
+    VOICE_CHANNEL_ID: process.env.VOICE_CHANNEL_ID,
     
     // إعدادات الشارات
     STREAMING: {
-        enabled: true,
-        hoursPerDay: 8,        // ساعات البث يومياً
-        targetHours: 5000,     // هدف شارة Phenomenon
-        startTime: '00:00',    // وقت بدء البث (24h format)
-        endTime: '08:00'       // وقت انتهاء البث
+        enabled: process.env.STREAMING_ENABLED === 'true',
+        hoursPerDay: parseInt(process.env.STREAMING_HOURS_PER_DAY) || 8,
+        targetHours: parseInt(process.env.STREAMING_TARGET_HOURS) || 5000,
+        startTime: process.env.STREAMING_START_TIME || '00:00',
+        endTime: process.env.STREAMING_END_TIME || '08:00'
     },
     
     GAMING: {
-        enabled: true,
-        minutesPerGame: 30,    // دقايق اللعب لكل لعبة
-        targetGames: 100,      // هدف شارة Universalist
-        targetHours: 5000      // هدف شارة Eternal
+        enabled: process.env.GAMING_ENABLED === 'true',
+        minutesPerGame: parseInt(process.env.GAMING_MINUTES_PER_GAME) || 30,
+        targetGames: parseInt(process.env.GAMING_TARGET_GAMES) || 100,
+        targetHours: parseInt(process.env.GAMING_TARGET_HOURS) || 5000
     },
     
     // مكتبة الألعاب (100+ لعبة)
@@ -66,10 +66,10 @@ const CONFIG = {
     ],
     
     // إعدادات عامة
-    ANTI_AFK: true,
-    AUTO_RESTART: true,
-    RESTART_DELAY: 5000,
-    LOG_LEVEL: 'info' // debug, info, warn, error
+    ANTI_AFK: process.env.ANTI_AFK !== 'false',
+    AUTO_RESTART: process.env.AUTO_RESTART !== 'false',
+    RESTART_DELAY: parseInt(process.env.RESTART_DELAY) || 5000,
+    LOG_LEVEL: process.env.LOG_LEVEL || 'info'
 };
 
 // ===== LOGGER =====
@@ -86,10 +86,10 @@ class Logger {
         });
         
         const colors = {
-            debug: '\x1b[36m', // Cyan
-            info: '\x1b[32m',  // Green
-            warn: '\x1b[33m',  // Yellow
-            error: '\x1b[31m', // Red
+            debug: '\x1b[36m',
+            info: '\x1b[32m',
+            warn: '\x1b[33m',
+            error: '\x1b[31m',
             reset: '\x1b[0m'
         };
         
@@ -104,7 +104,6 @@ class Logger {
             console.log(`${colors[level]}[${timestamp}] ${icon[level]} ${message}${colors.reset}`, data);
         }
         
-        // Save to file
         const logEntry = `[${timestamp}] [${level.toUpperCase()}] ${message} ${JSON.stringify(data)}\n`;
         fs.appendFileSync('bot.log', logEntry);
     }
@@ -239,20 +238,16 @@ class StreamingManager {
             
             await this.waitForConnection();
             
-            // Setup audio (silence to keep alive)
             this.setupAudio();
             
-            // Set streaming presence
             await this.setStreamingPresence();
             
             this.stats.data.isStreaming = true;
             this.stats.data.status = 'streaming';
             this.stats.save();
             
-            // Keep alive interval
             this.interval = setInterval(() => this.keepAlive(), 30000);
             
-            // Schedule end
             const duration = CONFIG.STREAMING.hoursPerDay * 3600000;
             setTimeout(() => this.stop(), duration);
             
@@ -290,7 +285,7 @@ class StreamingManager {
         
         this.player.on('error', error => {
             Logger.error('Audio player error', error.message);
-            this.setupAudio(); // Retry
+            this.setupAudio();
         });
     }
     
@@ -319,8 +314,7 @@ class StreamingManager {
             this.player?.play(createAudioResource(silence, { inputType: StreamType.Opus }));
         }
         
-        // Add streaming hours
-        this.stats.addStreamingHours(1/120); // 30 seconds = 1/120 hour
+        this.stats.addStreamingHours(1/120);
     }
     
     stop() {
@@ -371,7 +365,6 @@ class GamingManager {
         try {
             await this.client.user.setActivity(game, { type: 'PLAYING' });
             
-            // Play for configured duration
             const duration = CONFIG.GAMING.minutesPerGame * 60 * 1000;
             
             await new Promise(resolve => setTimeout(resolve, duration));
@@ -381,7 +374,6 @@ class GamingManager {
             
             Logger.info(`Finished game: ${game}`);
             
-            // Small delay between games
             this.currentIndex++;
             setTimeout(() => this.playNextGame(), 5000);
             
@@ -420,7 +412,7 @@ class AntiAFK {
             } catch (e) {
                 // Ignore
             }
-        }, 10 * 60 * 1000); // Every 10 minutes
+        }, 10 * 60 * 1000);
     }
     
     stop() {
@@ -443,12 +435,10 @@ client.on('ready', async () => {
     Logger.info(`     Logged in as: ${client.user.tag}     `);
     Logger.info('═══════════════════════════════════════');
     
-    // Initialize managers
     streamingManager = new StreamingManager(client, stats);
     gamingManager = new GamingManager(client, stats);
     antiAFK = new AntiAFK(client);
     
-    // Start operations
     antiAFK.start();
     
     if (CONFIG.STREAMING.enabled) {
@@ -459,10 +449,8 @@ client.on('ready', async () => {
         gamingManager.start();
     }
     
-    // Display stats every hour
     setInterval(() => stats.display(), 3600000);
     
-    // Initial display
     setTimeout(() => stats.display(), 5000);
 });
 
@@ -520,7 +508,7 @@ client.on('messageCreate', async (message) => {
             
         case '.restart':
             await message.edit('🔄 Restarting...').catch(() => {});
-            process.exit(1); // Will auto-restart if PM2/nodemon
+            process.exit(1);
             break;
     }
 });
